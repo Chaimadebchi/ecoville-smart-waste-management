@@ -1,0 +1,110 @@
+{
+  "info": {
+    "name": "Gestion Collecte Déchets - Phase 5 Maintenances & Tournées",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "Collection Postman pour les modules Maintenances (BF11) et Tournées (BF12-BF16, RG01-RG05, RG09)."
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:5000" },
+    { "key": "superviseurJwt", "value": "" },
+    { "key": "agentJwt", "value": "" },
+    { "key": "zoneId", "value": "" },
+    { "key": "pointId", "value": "" },
+    { "key": "camionId", "value": "" },
+    { "key": "agentId", "value": "" },
+    { "key": "maintenanceId", "value": "" },
+    { "key": "tourneeId", "value": "" },
+    { "key": "etapeId", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "1. Maintenances",
+      "item": [
+        {
+          "name": "Créer une maintenance",
+          "event": [{ "listen": "test", "script": { "exec": ["const j=pm.response.json(); if(j?.data?.maintenance?._id) pm.collectionVariables.set('maintenanceId', j.data.maintenance._id);"], "type": "text/javascript" } }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Authorization", "value": "Bearer {{superviseurJwt}}" }, { "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"camionId\": \"{{camionId}}\",\n  \"type\": \"preventive\",\n  \"dateDebut\": \"2026-12-01T08:00:00.000Z\",\n  \"dateFinPrevue\": \"2026-12-01T16:00:00.000Z\",\n  \"description\": \"Révision générale\",\n  \"cout\": 350,\n  \"statut\": \"planifiee\"\n}" },
+            "url": { "raw": "{{baseUrl}}/api/maintenances", "host": ["{{baseUrl}}"], "path": ["api", "maintenances"] }
+          }
+        },
+        {
+          "name": "Lister les maintenances",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{superviseurJwt}}" }],
+            "url": { "raw": "{{baseUrl}}/api/maintenances", "host": ["{{baseUrl}}"], "path": ["api", "maintenances"] }
+          }
+        },
+        {
+          "name": "Terminer une maintenance",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Authorization", "value": "Bearer {{superviseurJwt}}" }, { "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"statut\": \"terminee\"\n}" },
+            "url": { "raw": "{{baseUrl}}/api/maintenances/{{maintenanceId}}", "host": ["{{baseUrl}}"], "path": ["api", "maintenances", "{{maintenanceId}}"] }
+          }
+        }
+      ]
+    },
+    {
+      "name": "2. Tournées & Exécution",
+      "item": [
+        {
+          "name": "Planifier une tournée (BF12-BF14)",
+          "event": [{ "listen": "test", "script": { "exec": ["const j=pm.response.json(); if(j?.data?.tournee?._id) { pm.collectionVariables.set('tourneeId', j.data.tournee._id); if(j.data.tournee.etapes?.[0]?._id) pm.collectionVariables.set('etapeId', j.data.tournee.etapes[0]._id); }"], "type": "text/javascript" } }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Authorization", "value": "Bearer {{superviseurJwt}}" }, { "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"code\": \"TR-2026-001\",\n  \"datePlanifiee\": \"2026-12-02T00:00:00.000Z\",\n  \"periode\": \"matin\",\n  \"heureDebutPrevue\": \"2026-12-02T07:00:00.000Z\",\n  \"heureFinPrevue\": \"2026-12-02T12:00:00.000Z\",\n  \"zoneId\": \"{{zoneId}}\",\n  \"camionId\": \"{{camionId}}\",\n  \"agentIds\": [\"{{agentId}}\"],\n  \"chargeEstimeeKg\": 4500,\n  \"etapes\": [\n    { \"ordre\": 1, \"pointCollecteId\": \"{{pointId}}\" }\n  ]\n}" },
+            "url": { "raw": "{{baseUrl}}/api/tournees", "host": ["{{baseUrl}}"], "path": ["api", "tournees"] }
+          }
+        },
+        {
+          "name": "Consulter mes tournées (Agent BF15)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{agentJwt}}" }],
+            "url": { "raw": "{{baseUrl}}/api/tournees", "host": ["{{baseUrl}}"], "path": ["api", "tournees"] }
+          }
+        },
+        {
+          "name": "Démarrer la tournée (BF16)",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Authorization", "value": "Bearer {{agentJwt}}" }],
+            "url": { "raw": "{{baseUrl}}/api/tournees/{{tourneeId}}/demarrer", "host": ["{{baseUrl}}"], "path": ["api", "tournees", "{{tourneeId}}", "demarrer"] }
+          }
+        },
+        {
+          "name": "Valider collecte d'une étape (RG05)",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Authorization", "value": "Bearer {{agentJwt}}" }, { "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"statut\": \"collecte\",\n  \"quantiteCollecteeKg\": 1100,\n  \"commentaire\": \"Point collecté sans anomalie\"\n}" },
+            "url": { "raw": "{{baseUrl}}/api/tournees/{{tourneeId}}/etapes/{{etapeId}}", "host": ["{{baseUrl}}"], "path": ["api", "tournees", "{{tourneeId}}", "etapes", "{{etapeId}}"] }
+          }
+        },
+        {
+          "name": "Clôturer la tournée",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Authorization", "value": "Bearer {{agentJwt}}" }],
+            "url": { "raw": "{{baseUrl}}/api/tournees/{{tourneeId}}/cloturer", "host": ["{{baseUrl}}"], "path": ["api", "tournees", "{{tourneeId}}", "cloturer"] }
+          }
+        },
+        {
+          "name": "Correction exceptionnelle sur tournée clôturée (RG04/RG09)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Authorization", "value": "Bearer {{superviseurJwt}}" }, { "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"motif\": \"Correction suite au ticket de pesée\",\n  \"chargeCollecteeKg\": 1250\n}" },
+            "url": { "raw": "{{baseUrl}}/api/tournees/{{tourneeId}}/correction", "host": ["{{baseUrl}}"], "path": ["api", "tournees", "{{tourneeId}}", "correction"] }
+          }
+        }
+      ]
+    }
+  ]
+}

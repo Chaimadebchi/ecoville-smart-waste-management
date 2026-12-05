@@ -1,0 +1,226 @@
+{
+  "info": {
+    "name": "Gestion Collecte Déchets - Phase 4 Données de Base",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "Collection Postman pour les 5 modules CRUD de la Phase 4 : Utilisateurs, Zones, Points de collecte, Bacs et Camions."
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:5000" },
+    { "key": "jwt", "value": "" },
+    { "key": "userId", "value": "" },
+    { "key": "zoneId", "value": "" },
+    { "key": "pointId", "value": "" },
+    { "key": "bacId", "value": "" },
+    { "key": "camionId", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "1. Utilisateurs",
+      "item": [
+        {
+          "name": "Lister utilisateurs (filtres/pagination)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{jwt}}" }],
+            "url": { "raw": "{{baseUrl}}/api/users?page=1&limit=20", "host": ["{{baseUrl}}"], "path": ["api", "users"], "query": [{ "key": "page", "value": "1" }, { "key": "limit", "value": "20" }] }
+          }
+        },
+        {
+          "name": "Consulter utilisateur par ID",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{jwt}}" }],
+            "url": { "raw": "{{baseUrl}}/api/users/{{userId}}", "host": ["{{baseUrl}}"], "path": ["api", "users", "{{userId}}"] }
+          }
+        },
+        {
+          "name": "Modifier utilisateur",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Authorization", "value": "Bearer {{jwt}}" }, { "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"telephone\": \"22334455\",\n  \"adresse\": \"Avenue Habib Bourguiba\"\n}" },
+            "url": { "raw": "{{baseUrl}}/api/users/{{userId}}", "host": ["{{baseUrl}}"], "path": ["api", "users", "{{userId}}"] }
+          }
+        },
+        {
+          "name": "Modifier statut utilisateur",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Authorization", "value": "Bearer {{jwt}}" }, { "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"statut\": \"ACTIF\"\n}" },
+            "url": { "raw": "{{baseUrl}}/api/users/{{userId}}/statut", "host": ["{{baseUrl}}"], "path": ["api", "users", "{{userId}}", "statut"] }
+          }
+        },
+        {
+          "name": "Modifier rôle utilisateur",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Authorization", "value": "Bearer {{jwt}}" }, { "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"role\": \"AGENT_COLLECTE\"\n}" },
+            "url": { "raw": "{{baseUrl}}/api/users/{{userId}}/role", "host": ["{{baseUrl}}"], "path": ["api", "users", "{{userId}}", "role"] }
+          }
+        }
+      ]
+    },
+    {
+      "name": "2. Zones",
+      "item": [
+        {
+          "name": "Créer une zone",
+          "event": [{ "listen": "test", "script": { "exec": ["const j=pm.response.json(); if(j?.data?.zone?._id) pm.collectionVariables.set('zoneId', j.data.zone._id);"], "type": "text/javascript" } }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Authorization", "value": "Bearer {{jwt}}" }, { "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"code\": \"ZN-CENTRE\",\n  \"nom\": \"Centre Ville\",\n  \"description\": \"Secteur central de la municipalité\"\n}" },
+            "url": { "raw": "{{baseUrl}}/api/zones", "host": ["{{baseUrl}}"], "path": ["api", "zones"] }
+          }
+        },
+        {
+          "name": "Lister les zones",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{jwt}}" }],
+            "url": { "raw": "{{baseUrl}}/api/zones", "host": ["{{baseUrl}}"], "path": ["api", "zones"] }
+          }
+        },
+        {
+          "name": "Modifier une zone",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Authorization", "value": "Bearer {{jwt}}" }, { "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"description\": \"Secteur central mis à jour\"\n}" },
+            "url": { "raw": "{{baseUrl}}/api/zones/{{zoneId}}", "host": ["{{baseUrl}}"], "path": ["api", "zones", "{{zoneId}}"] }
+          }
+        },
+        {
+          "name": "Supprimer une zone",
+          "request": {
+            "method": "DELETE",
+            "header": [{ "key": "Authorization", "value": "Bearer {{jwt}}" }],
+            "url": { "raw": "{{baseUrl}}/api/zones/{{zoneId}}", "host": ["{{baseUrl}}"], "path": ["api", "zones", "{{zoneId}}"] }
+          }
+        }
+      ]
+    },
+    {
+      "name": "3. Points de collecte",
+      "item": [
+        {
+          "name": "Créer un point de collecte",
+          "event": [{ "listen": "test", "script": { "exec": ["const j=pm.response.json(); if(j?.data?.point?._id) pm.collectionVariables.set('pointId', j.data.point._id);"], "type": "text/javascript" } }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Authorization", "value": "Bearer {{jwt}}" }, { "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"code\": \"PT-001\",\n  \"nom\": \"Place Pasteur\",\n  \"adresse\": \"Avenue Pasteur\",\n  \"zoneId\": \"{{zoneId}}\",\n  \"latitude\": 36.8189,\n  \"longitude\": 10.1658\n}" },
+            "url": { "raw": "{{baseUrl}}/api/points-collecte", "host": ["{{baseUrl}}"], "path": ["api", "points-collecte"] }
+          }
+        },
+        {
+          "name": "Lister les points de collecte",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{jwt}}" }],
+            "url": { "raw": "{{baseUrl}}/api/points-collecte", "host": ["{{baseUrl}}"], "path": ["api", "points-collecte"] }
+          }
+        },
+        {
+          "name": "Modifier un point de collecte",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Authorization", "value": "Bearer {{jwt}}" }, { "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"statut\": \"actif\"\n}" },
+            "url": { "raw": "{{baseUrl}}/api/points-collecte/{{pointId}}", "host": ["{{baseUrl}}"], "path": ["api", "points-collecte", "{{pointId}}"] }
+          }
+        },
+        {
+          "name": "Supprimer un point de collecte",
+          "request": {
+            "method": "DELETE",
+            "header": [{ "key": "Authorization", "value": "Bearer {{jwt}}" }],
+            "url": { "raw": "{{baseUrl}}/api/points-collecte/{{pointId}}", "host": ["{{baseUrl}}"], "path": ["api", "points-collecte", "{{pointId}}"] }
+          }
+        }
+      ]
+    },
+    {
+      "name": "4. Bacs",
+      "item": [
+        {
+          "name": "Créer un bac",
+          "event": [{ "listen": "test", "script": { "exec": ["const j=pm.response.json(); if(j?.data?.bac?._id) pm.collectionVariables.set('bacId', j.data.bac._id);"], "type": "text/javascript" } }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Authorization", "value": "Bearer {{jwt}}" }, { "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"code\": \"BAC-001\",\n  \"pointCollecteId\": \"{{pointId}}\",\n  \"type\": \"recyclable\",\n  \"capaciteLitres\": 1100,\n  \"emplacementPrecision\": \"Angle Nord\"\n}" },
+            "url": { "raw": "{{baseUrl}}/api/bacs", "host": ["{{baseUrl}}"], "path": ["api", "bacs"] }
+          }
+        },
+        {
+          "name": "Lister les bacs",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{jwt}}" }],
+            "url": { "raw": "{{baseUrl}}/api/bacs", "host": ["{{baseUrl}}"], "path": ["api", "bacs"] }
+          }
+        },
+        {
+          "name": "Modifier un bac",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Authorization", "value": "Bearer {{jwt}}" }, { "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"etat\": \"operationnel\",\n  \"niveauRemplissage\": 25\n}" },
+            "url": { "raw": "{{baseUrl}}/api/bacs/{{bacId}}", "host": ["{{baseUrl}}"], "path": ["api", "bacs", "{{bacId}}"] }
+          }
+        },
+        {
+          "name": "Supprimer un bac",
+          "request": {
+            "method": "DELETE",
+            "header": [{ "key": "Authorization", "value": "Bearer {{jwt}}" }],
+            "url": { "raw": "{{baseUrl}}/api/bacs/{{bacId}}", "host": ["{{baseUrl}}"], "path": ["api", "bacs", "{{bacId}}"] }
+          }
+        }
+      ]
+    },
+    {
+      "name": "5. Camions",
+      "item": [
+        {
+          "name": "Créer un camion",
+          "event": [{ "listen": "test", "script": { "exec": ["const j=pm.response.json(); if(j?.data?.camion?._id) pm.collectionVariables.set('camionId', j.data.camion._id);"], "type": "text/javascript" } }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Authorization", "value": "Bearer {{jwt}}" }, { "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"immatriculation\": \"210-TN-4521\",\n  \"capaciteKg\": 8000,\n  \"kilometrage\": 12000,\n  \"informationsTechniques\": {\n    \"marque\": \"Renault\",\n    \"modele\": \"D-Wide\",\n    \"annee\": 2024,\n    \"carburant\": \"Diesel\"\n  }\n}" },
+            "url": { "raw": "{{baseUrl}}/api/camions", "host": ["{{baseUrl}}"], "path": ["api", "camions"] }
+          }
+        },
+        {
+          "name": "Lister les camions",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{jwt}}" }],
+            "url": { "raw": "{{baseUrl}}/api/camions", "host": ["{{baseUrl}}"], "path": ["api", "camions"] }
+          }
+        },
+        {
+          "name": "Modifier un camion",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Authorization", "value": "Bearer {{jwt}}" }, { "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"etat\": \"en_maintenance\"\n}" },
+            "url": { "raw": "{{baseUrl}}/api/camions/{{camionId}}", "host": ["{{baseUrl}}"], "path": ["api", "camions", "{{camionId}}"] }
+          }
+        },
+        {
+          "name": "Supprimer un camion",
+          "request": {
+            "method": "DELETE",
+            "header": [{ "key": "Authorization", "value": "Bearer {{jwt}}" }],
+            "url": { "raw": "{{baseUrl}}/api/camions/{{camionId}}", "host": ["{{baseUrl}}"], "path": ["api", "camions", "{{camionId}}"] }
+          }
+        }
+      ]
+    }
+  ]
+}

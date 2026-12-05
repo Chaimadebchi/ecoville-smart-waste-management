@@ -1,0 +1,162 @@
+{
+  "info": {
+    "name": "Gestion Collecte Déchets - Phase 3 Auth & RBAC",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "Collection Postman couvrant l'inscription citoyenne, la connexion directe par JWT, la protection brute-force, le RBAC (4 rôles) et la création de comptes internes."
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:5000" },
+    { "key": "citizenEmail", "value": "citoyen.test@example.com" },
+    { "key": "citizenPassword", "value": "MotDePasse123!" },
+    { "key": "citizenJwt", "value": "" },
+    { "key": "adminJwt", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "1. Inscription citoyenne valide (201)",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"nom\": \"Benali\",\n  \"prenom\": \"Sami\",\n  \"email\": \"{{citizenEmail}}\",\n  \"motDePasse\": \"{{citizenPassword}}\",\n  \"telephone\": \"22111333\",\n  \"adresse\": \"12 Rue de la République\"\n}"
+        },
+        "url": { "raw": "{{baseUrl}}/api/auth/register", "host": ["{{baseUrl}}"], "path": ["api", "auth", "register"] }
+      }
+    },
+    {
+      "name": "2. Inscription avec tentative de rôle privilégié (403)",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"nom\": \"Hack\",\n  \"prenom\": \"User\",\n  \"email\": \"hack@example.com\",\n  \"motDePasse\": \"MotDePasse123!\",\n  \"role\": \"ADMINISTRATEUR\"\n}"
+        },
+        "url": { "raw": "{{baseUrl}}/api/auth/register", "host": ["{{baseUrl}}"], "path": ["api", "auth", "register"] }
+      }
+    },
+    {
+      "name": "3. Inscription avec email déjà utilisé (409)",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"nom\": \"Benali\",\n  \"prenom\": \"Sami\",\n  \"email\": \"{{citizenEmail}}\",\n  \"motDePasse\": \"{{citizenPassword}}\"\n}"
+        },
+        "url": { "raw": "{{baseUrl}}/api/auth/register", "host": ["{{baseUrl}}"], "path": ["api", "auth", "register"] }
+      }
+    },
+    {
+      "name": "4. Inscription avec données invalides (400)",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"nom\": \"A\",\n  \"email\": \"email-invalide\",\n  \"motDePasse\": \"123\"\n}"
+        },
+        "url": { "raw": "{{baseUrl}}/api/auth/register", "host": ["{{baseUrl}}"], "path": ["api", "auth", "register"] }
+      }
+    },
+    {
+      "name": "5. Connexion avec mauvais mot de passe (401)",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"{{citizenEmail}}\",\n  \"motDePasse\": \"MauvaisMotDePasse!\"\n}"
+        },
+        "url": { "raw": "{{baseUrl}}/api/auth/login", "host": ["{{baseUrl}}"], "path": ["api", "auth", "login"] }
+      }
+    },
+    {
+      "name": "6. Connexion immédiate après inscription (200 + JWT)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "const json = pm.response.json();",
+              "if (json?.data?.token) { pm.collectionVariables.set('citizenJwt', json.data.token); }"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"{{citizenEmail}}\",\n  \"motDePasse\": \"{{citizenPassword}}\"\n}"
+        },
+        "url": { "raw": "{{baseUrl}}/api/auth/login", "host": ["{{baseUrl}}"], "path": ["api", "auth", "login"] }
+      }
+    },
+    {
+      "name": "7. Profil /me avec JWT valide (200)",
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Authorization", "value": "Bearer {{citizenJwt}}" }],
+        "url": { "raw": "{{baseUrl}}/api/auth/me", "host": ["{{baseUrl}}"], "path": ["api", "auth", "me"] }
+      }
+    },
+    {
+      "name": "8. Profil /me sans JWT ou JWT invalide (401)",
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Authorization", "value": "Bearer jwt_invalide" }],
+        "url": { "raw": "{{baseUrl}}/api/auth/me", "host": ["{{baseUrl}}"], "path": ["api", "auth", "me"] }
+      }
+    },
+    {
+      "name": "9. RBAC interdit : Citoyen tente de lister les utilisateurs (403)",
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Authorization", "value": "Bearer {{citizenJwt}}" }],
+        "url": { "raw": "{{baseUrl}}/api/users", "host": ["{{baseUrl}}"], "path": ["api", "users"] }
+      }
+    },
+    {
+      "name": "10. RBAC interdit : Citoyen tente de créer un compte interne (403)",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{citizenJwt}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"nom\": \"Agent\",\n  \"prenom\": \"Test\",\n  \"email\": \"agent.test@example.com\",\n  \"motDePasse\": \"MotDePasse123!\",\n  \"role\": \"AGENT_COLLECTE\"\n}"
+        },
+        "url": { "raw": "{{baseUrl}}/api/users/internal", "host": ["{{baseUrl}}"], "path": ["api", "users", "internal"] }
+      }
+    },
+    {
+      "name": "11. RBAC autorisé : Admin crée un compte AGENT_COLLECTE (201)",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{adminJwt}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"nom\": \"Trabelsi\",\n  \"prenom\": \"Karim\",\n  \"email\": \"agent.karim@example.com\",\n  \"motDePasse\": \"MotDePasse123!\",\n  \"role\": \"AGENT_COLLECTE\",\n  \"profilAgent\": { \"matricule\": \"AG-001\" }\n}"
+        },
+        "url": { "raw": "{{baseUrl}}/api/users/internal", "host": ["{{baseUrl}}"], "path": ["api", "users", "internal"] }
+      }
+    },
+    {
+      "name": "12. RBAC autorisé : Admin liste les utilisateurs (200)",
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Authorization", "value": "Bearer {{adminJwt}}" }],
+        "url": { "raw": "{{baseUrl}}/api/users", "host": ["{{baseUrl}}"], "path": ["api", "users"] }
+      }
+    }
+  ]
+}
