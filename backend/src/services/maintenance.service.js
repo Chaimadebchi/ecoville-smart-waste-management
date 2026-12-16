@@ -105,6 +105,28 @@ const createMaintenance = async (payload = {}, userId) => {
     );
   }
 
+  if (normalizedStatut === 'planifiee' || normalizedStatut === 'en_cours') {
+    const overlapQuery = {
+      camionId,
+      statut: { $in: ['planifiee', 'en_cours'] },
+      ...(parsedFinPrevue
+        ? {
+            dateDebut: { $lt: parsedFinPrevue },
+            $or: [{ dateFinPrevue: { $gt: parsedDebut } }, { dateFinPrevue: null }],
+          }
+        : {
+            $or: [{ dateFinPrevue: { $gt: parsedDebut } }, { dateFinPrevue: null }],
+          }),
+    };
+    const overlapping = await Maintenance.exists(overlapQuery);
+    if (overlapping) {
+      throw new AppError(
+        'Conflit de maintenance : une maintenance planifiée ou en cours chevauche déjà ce créneau pour ce camion.',
+        409
+      );
+    }
+  }
+
   const maintenance = await Maintenance.create({
     camionId,
     type: String(type).trim().toLowerCase(),
@@ -149,8 +171,20 @@ const updateMaintenance = async (maintenanceId, payload = {}) => {
   if (payload.type !== undefined) maintenance.type = String(payload.type).trim().toLowerCase();
   if (payload.description !== undefined) maintenance.description = String(payload.description).trim();
   if (payload.cout !== undefined) maintenance.cout = Number(payload.cout);
-  if (payload.dateFinPrevue !== undefined) maintenance.dateFinPrevue = new Date(payload.dateFinPrevue);
-  if (payload.dateFinReelle !== undefined) maintenance.dateFinReelle = new Date(payload.dateFinReelle);
+  if (payload.dateFinPrevue !== undefined) {
+    const parsedFin = new Date(payload.dateFinPrevue);
+    if (Number.isNaN(parsedFin.getTime()) || parsedFin < maintenance.dateDebut) {
+      throw new AppError('La date de fin prévue doit être postérieure à la date de début.', 400);
+    }
+    maintenance.dateFinPrevue = parsedFin;
+  }
+  if (payload.dateFinReelle !== undefined) {
+    const parsedReelle = new Date(payload.dateFinReelle);
+    if (Number.isNaN(parsedReelle.getTime()) || parsedReelle < maintenance.dateDebut) {
+      throw new AppError('La date de fin réelle doit être postérieure à la date de début.', 400);
+    }
+    maintenance.dateFinReelle = parsedReelle;
+  }
 
   await maintenance.save();
   await syncCamionEtatAfterMaintenance(maintenance.camionId);

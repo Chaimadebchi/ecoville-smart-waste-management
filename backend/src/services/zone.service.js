@@ -96,6 +96,16 @@ const deleteZone = async (zoneId) => {
     }
   }
 
+  if (mongoose.models.Tournee) {
+    const hasTournees = await mongoose.models.Tournee.exists({ zoneId: zone._id });
+    if (hasTournees) {
+      throw new AppError(
+        'Impossible de supprimer cette zone car des tournées y sont rattachées. Désactivez-la plutôt.',
+        409
+      );
+    }
+  }
+
   await Zone.deleteOne({ _id: zone._id });
 };
 

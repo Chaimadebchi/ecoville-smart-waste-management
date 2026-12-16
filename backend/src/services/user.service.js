@@ -1,9 +1,22 @@
+const fs = require('fs');
+const path = require('path');
 const Role = require('../models/Role');
 const User = require('../models/User');
 const AppError = require('../utils/AppError');
 const { ROLES, ROLE_LIST, USER_STATUS_LIST } = require('../constants/roles');
 const { assertValidObjectId, parsePagination } = require('../utils/validation');
+const { AVATAR_UPLOAD_DIR } = require('../middleware/upload.middleware');
+const { signAccessToken } = require('../utils/token');
 const { formatUserResponse } = require('./auth.service');
+
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+const deleteAvatarFileSafe = (filename) => {
+  if (!filename) return;
+  const safeName = path.basename(String(filename));
+  const fullPath = path.join(AVATAR_UPLOAD_DIR, safeName);
+  fs.unlink(fullPath, () => {});
+};
 
 const createInternalUser = async (payload) => {
   const { nom, prenom, email, motDePasse, telephone, adresse, role, profilAgent } = payload || {};
@@ -118,6 +131,14 @@ const getUserById = async (userId, requester) => {
   return formatUserResponse(user);
 };
 
+const sanitizeProfilAgent = (raw = {}) => {
+  if (!raw || typeof raw !== 'object') return {};
+  const clean = {};
+  if (raw.matricule !== undefined) clean.matricule = String(raw.matricule).trim();
+  if (raw.disponible !== undefined) clean.disponible = Boolean(raw.disponible);
+  return clean;
+};
+
 const updateUser = async (userId, payload = {}) => {
   assertValidObjectId(userId, 'Identifiant utilisateur');
 
@@ -134,9 +155,10 @@ const updateUser = async (userId, payload = {}) => {
   }
 
   if (payload.profilAgent !== undefined && user.roleId?.code === ROLES.AGENT_COLLECTE) {
+    const cleanProfil = sanitizeProfilAgent(payload.profilAgent);
     user.profilAgent = {
       ...(user.profilAgent?.toObject ? user.profilAgent.toObject() : user.profilAgent || {}),
-      ...payload.profilAgent,
+      ...cleanProfil,
     };
   }
 
@@ -211,6 +233,184 @@ const updateUserRole = async (userId, roleCode, requesterId) => {
   return formatUserResponse(user);
 };
 
+const getMyProfile = async (userId) => {
+  const user = await User.findById(userId).populate('roleId', 'code nom');
+  if (!user) throw new AppError('Utilisateur introuvable.', 404);
+  return formatUserResponse(user);
+};
+
+const updateMyProfile = async (userId, payload = {}) => {
+  // Sécurité : rejeter explicitement toute tentative de modification de rôle ou de statut
+  if (
+    payload.role !== undefined ||
+    payload.roleId !== undefined ||
+    payload.statut !== undefined ||
+    payload.permissions !== undefined
+  ) {
+    throw new AppError(
+      'Modification interdite : vous ne pouvez pas modifier votre rôle ou votre statut depuis votre profil personnel.',
+      403
+    );
+  }
+
+  const user = await User.findById(userId).populate('roleId', 'code nom');
+  if (!user) throw new AppError('Utilisateur introuvable.', 404);
+
+  if (payload.nom !== undefined) {
+    const nom = String(payload.nom).trim();
+    if (nom.length < 2 || nom.length > 80) {
+      throw new AppError('Le nom doit contenir entre 2 et 80 caractères.', 400);
+    }
+    user.nom = nom;
+  }
+
+  if (payload.prenom !== undefined) {
+    const prenom = String(payload.prenom).trim();
+    if (prenom.length < 2 || prenom.length > 80) {
+      throw new AppError('Le prénom doit contenir entre 2 et 80 caractères.', 400);
+    }
+    user.prenom = prenom;
+  }
+
+  if (payload.telephone !== undefined) {
+    user.telephone = String(payload.telephone).trim();
+  }
+
+  if (payload.adresse !== undefined) {
+    user.adresse = String(payload.adresse).trim();
+  }
+
+  if (payload.email !== undefined) {
+    const normalizedEmail = String(payload.email).trim().toLowerCase();
+    if (!EMAIL_REGEX.test(normalizedEmail)) {
+      throw new AppError("Le format de l'adresse email est invalide.", 400);
+    }
+    if (normalizedEmail !== user.email) {
+      const existing = await User.findOne({ email: normalizedEmail, _id: { $ne: user._id } }).lean();
+      if (existing) {
+        throw new AppError('Cette adresse email est déjà utilisée par un autre compte.', 409);
+      }
+      user.email = normalizedEmail;
+    }
+  }
+
+  await user.save();
+  await user.populate('roleId', 'code nom');
+  return formatUserResponse(user);
+};
+
+const changeMyPassword = async (userId, payload = {}) => {
+  const { currentPassword, newPassword, confirmNewPassword } = payload;
+
+  if (!currentPassword || !newPassword || !confirmNewPassword) {
+    throw new AppError(
+      'Les champs mot de passe actuel, nouveau mot de passe et confirmation sont obligatoires.',
+      400
+    );
+  }
+
+  if (String(newPassword).length < 8) {
+    throw new AppError('Le nouveau mot de passe doit contenir au moins 8 caractères.', 400);
+  }
+
+  if (String(newPassword) !== String(confirmNewPassword)) {
+    throw new AppError('La confirmation ne correspond pas au nouveau mot de passe.', 400);
+  }
+
+  if (String(currentPassword) === String(newPassword)) {
+    throw new AppError("Le nouveau mot de passe doit être différent de l'actuel.", 400);
+  }
+
+  const user = await User.findById(userId).select('+motDePasse').populate('roleId', 'code nom');
+  if (!user) throw new AppError('Utilisateur introuvable.', 404);
+
+  const isValid = await user.comparePassword(String(currentPassword));
+  if (!isValid) {
+    throw new AppError('Le mot de passe actuel est incorrect.', 401);
+  }
+
+  user.motDePasse = String(newPassword);
+  user.passwordChangedAt = new Date();
+  await user.save();
+
+  const token = signAccessToken({
+    sub: user._id.toString(),
+    role: user.roleId?.code,
+  });
+
+  return {
+    token,
+    user: formatUserResponse(user),
+  };
+};
+
+const updateMyAvatar = async (userId, file) => {
+  if (!file) {
+    throw new AppError('Veuillez fournir une image valide (JPEG, PNG ou WebP, max 2 Mo).', 400);
+  }
+
+  const user = await User.findById(userId).populate('roleId', 'code nom');
+  if (!user) {
+    deleteAvatarFileSafe(file.filename);
+    throw new AppError('Utilisateur introuvable.', 404);
+  }
+
+  const previousFilename = user.avatar?.filename;
+  user.avatar = {
+    filename: file.filename,
+    originalName: file.originalname || file.filename,
+    mimeType: file.mimetype,
+    size: file.size,
+    updatedAt: new Date(),
+  };
+  await user.save();
+
+  if (previousFilename && previousFilename !== file.filename) {
+    deleteAvatarFileSafe(previousFilename);
+  }
+
+  return formatUserResponse(user);
+};
+
+const getMyAvatarFile = async (userId) => {
+  const user = await User.findById(userId).select('avatar').lean();
+  if (!user || !user.avatar?.filename) {
+    throw new AppError('Aucune photo de profil enregistrée.', 404);
+  }
+
+  const safeName = path.basename(user.avatar.filename);
+  const filePath = path.join(AVATAR_UPLOAD_DIR, safeName);
+  if (!fs.existsSync(filePath)) {
+    throw new AppError('Fichier photo de profil introuvable.', 404);
+  }
+
+  return {
+    filePath,
+    mimeType: user.avatar.mimeType || 'image/jpeg',
+  };
+};
+
+const deleteMyAvatar = async (userId) => {
+  const user = await User.findById(userId).populate('roleId', 'code nom');
+  if (!user) throw new AppError('Utilisateur introuvable.', 404);
+
+  const previousFilename = user.avatar?.filename;
+  user.avatar = {
+    filename: '',
+    originalName: '',
+    mimeType: '',
+    size: 0,
+    updatedAt: null,
+  };
+  await user.save();
+
+  if (previousFilename) {
+    deleteAvatarFileSafe(previousFilename);
+  }
+
+  return formatUserResponse(user);
+};
+
 module.exports = {
   createInternalUser,
   listUsers,
@@ -218,4 +418,10 @@ module.exports = {
   updateUser,
   updateUserStatus,
   updateUserRole,
+  getMyProfile,
+  updateMyProfile,
+  changeMyPassword,
+  updateMyAvatar,
+  getMyAvatarFile,
+  deleteMyAvatar,
 };

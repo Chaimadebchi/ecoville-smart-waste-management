@@ -4,10 +4,12 @@ const Camion = require('../models/Camion');
 const Maintenance = require('../models/Maintenance');
 const PointCollecte = require('../models/PointCollecte');
 const Bac = require('../models/Bac');
+const Releve = require('../models/Releve');
 const User = require('../models/User');
 const AppError = require('../utils/AppError');
 const { ROLES, USER_STATUSES } = require('../constants/roles');
 const { assertValidObjectId, parsePagination } = require('../utils/validation');
+const alerteService = require('./alerte.service');
 
 const ACTIVE_TOURNEE_STATUTS = ['planifiee', 'en_cours'];
 
@@ -97,6 +99,12 @@ const validateTourneeResources = async ({
         400
       );
     }
+    if (agent.profilAgent && agent.profilAgent.disponible === false) {
+      throw new AppError(
+        `L'agent ${agent.prenom} ${agent.nom} est actuellement indisponible.`,
+        400
+      );
+    }
   }
 
   // RG01 : Non-chevauchement des tournées pour le camion et les agents
@@ -132,6 +140,12 @@ const validateTourneeResources = async ({
       return String(e.pointCollecteId);
     });
     const uniquePointIds = [...new Set(pointIds)];
+    if (uniquePointIds.length !== pointIds.length) {
+      throw new AppError(
+        'Les étapes de la tournée ne peuvent pas contenir le même point de collecte en doublon.',
+        400
+      );
+    }
     const existingPointsCount = await PointCollecte.countDocuments({
       _id: { $in: uniquePointIds },
     });
@@ -280,6 +294,22 @@ const updateTournee = async (tourneeId, payload = {}) => {
     );
   }
 
+  // Annulation autorisée uniquement si la tournée est encore planifiée
+  if (payload.statut !== undefined) {
+    const requestedStatut = String(payload.statut).trim().toLowerCase();
+    if (requestedStatut === 'annulee') {
+      if (tournee.statut !== 'planifiee') {
+        throw new AppError(
+          'Seule une tournée planifiée peut être annulée.',
+          409
+        );
+      }
+      tournee.statut = 'annulee';
+      await tournee.save();
+      return populateTourneeQuery(Tournee.findById(tournee._id));
+    }
+  }
+
   const nextZoneId = payload.zoneId ?? tournee.zoneId;
   const nextCamionId = payload.camionId ?? tournee.camionId;
   const nextAgentIds = payload.agentIds ?? tournee.agentIds;
@@ -358,6 +388,12 @@ const updateEtape = async (tourneeId, etapeId, payload = {}, requester) => {
   if (tournee.statut === 'terminee' || tournee.statut === 'annulee') {
     throw new AppError('Modification impossible (RG04) : tournée déjà clôturée.', 409);
   }
+  if (tournee.statut !== 'en_cours') {
+    throw new AppError(
+      'La tournée doit être démarrée (en cours) avant de mettre à jour ses étapes.',
+      409
+    );
+  }
 
   const etape = tournee.etapes.id(etapeId);
   if (!etape) {
@@ -376,14 +412,45 @@ const updateEtape = async (tourneeId, etapeId, payload = {}, requester) => {
   etape.heurePassage = payload.heurePassage ? new Date(payload.heurePassage) : new Date();
   etape.validePar = requester.id;
 
-  // RG05 : Si collecte confirmée, remise à zéro des bacs opérationnels du point
+  // RG05 : Si collecte confirmée, remise à zéro des bacs opérationnels du point,
+  // historisation dans Releve (source='collecte') et clôture auto des alertes remplissage
   let bacsRemisAZero = 0;
   if (etape.statut === 'collecte') {
-    const resBacs = await Bac.updateMany(
-      { pointCollecteId: etape.pointCollecteId, etat: 'operationnel' },
-      { $set: { niveauRemplissage: 0, dernierReleveAt: new Date() } }
-    );
-    bacsRemisAZero = resBacs.modifiedCount || 0;
+    const operationalBacs = await Bac.find({
+      pointCollecteId: etape.pointCollecteId,
+      etat: 'operationnel',
+    })
+      .select('_id pointCollecteId')
+      .lean();
+
+    if (operationalBacs.length > 0) {
+      const now = new Date();
+      const bacIds = operationalBacs.map((b) => b._id);
+
+      const resBacs = await Bac.updateMany(
+        { _id: { $in: bacIds } },
+        { $set: { niveauRemplissage: 0, dernierReleveAt: now } }
+      );
+      bacsRemisAZero = resBacs.modifiedCount || 0;
+
+      await Releve.insertMany(
+        operationalBacs.map((b) => ({
+          bacId: b._id,
+          pointCollecteId: b.pointCollecteId,
+          niveau: 0,
+          source: 'collecte',
+          auteurId: requester.id,
+          tourneeId: tournee._id,
+          commentaire: `Collecte confirmée (tournée ${tournee.code}, RG05)`,
+          dateReleve: now,
+        }))
+      );
+
+      await alerteService.autoCloseBacFillAlerts(
+        bacIds,
+        `Clôturée automatiquement suite collecte confirmée (${tournee.code}, RG05)`
+      );
+    }
   }
 
   tournee.chargeCollecteeKg = tournee.etapes.reduce(
@@ -413,6 +480,14 @@ const closeTournee = async (tourneeId, requester) => {
 
   if (tournee.statut !== 'en_cours') {
     throw new AppError('Seule une tournée en cours peut être clôturée.', 409);
+  }
+
+  const hasPendingEtapes = (tournee.etapes || []).some((e) => e.statut === 'en_attente');
+  if (hasPendingEtapes) {
+    throw new AppError(
+      'Clôture impossible : toutes les étapes doivent être traitées (collectée, ignorée ou incident) avant de terminer la tournée.',
+      409
+    );
   }
 
   tournee.statut = 'terminee';

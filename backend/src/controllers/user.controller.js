@@ -61,6 +61,57 @@ const updateUserRole = asyncHandler(async (req, res) => {
   });
 });
 
+const getMyProfile = asyncHandler(async (req, res) => {
+  const user = await userService.getMyProfile(req.user.id);
+  res.status(200).json({
+    success: true,
+    data: { user },
+  });
+});
+
+const updateMyProfile = asyncHandler(async (req, res) => {
+  const user = await userService.updateMyProfile(req.user.id, req.body);
+  res.status(200).json({
+    success: true,
+    message: 'Profil personnel mis à jour avec succès.',
+    data: { user },
+  });
+});
+
+const changeMyPassword = asyncHandler(async (req, res) => {
+  const result = await userService.changeMyPassword(req.user.id, req.body);
+  res.status(200).json({
+    success: true,
+    message: 'Mot de passe modifié avec succès.',
+    data: result,
+  });
+});
+
+const updateMyAvatar = asyncHandler(async (req, res) => {
+  const user = await userService.updateMyAvatar(req.user.id, req.file);
+  res.status(200).json({
+    success: true,
+    message: 'Photo de profil mise à jour avec succès.',
+    data: { user },
+  });
+});
+
+const getMyAvatar = asyncHandler(async (req, res) => {
+  const file = await userService.getMyAvatarFile(req.user.id);
+  res.setHeader('Content-Type', file.mimeType);
+  res.setHeader('Cache-Control', 'private, no-cache');
+  res.sendFile(file.filePath);
+});
+
+const deleteMyAvatar = asyncHandler(async (req, res) => {
+  const user = await userService.deleteMyAvatar(req.user.id);
+  res.status(200).json({
+    success: true,
+    message: 'Photo de profil supprimée.',
+    data: { user },
+  });
+});
+
 module.exports = {
   createInternalUser,
   listUsers,
@@ -68,4 +119,10 @@ module.exports = {
   updateUser,
   updateUserStatus,
   updateUserRole,
+  getMyProfile,
+  updateMyProfile,
+  changeMyPassword,
+  updateMyAvatar,
+  getMyAvatar,
+  deleteMyAvatar,
 };

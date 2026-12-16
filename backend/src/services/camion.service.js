@@ -47,6 +47,16 @@ const getCamionById = async (camionId) => {
   return camion;
 };
 
+const sanitizeInformationsTechniques = (raw = {}) => {
+  if (!raw || typeof raw !== 'object') return {};
+  const clean = {};
+  if (raw.marque !== undefined) clean.marque = String(raw.marque).trim();
+  if (raw.modele !== undefined) clean.modele = String(raw.modele).trim();
+  if (raw.annee !== undefined && raw.annee !== '') clean.annee = Number(raw.annee);
+  if (raw.carburant !== undefined) clean.carburant = String(raw.carburant).trim();
+  return clean;
+};
+
 const createCamion = async (payload = {}) => {
   const { immatriculation, capaciteKg, etat, kilometrage, informationsTechniques } = payload;
 
@@ -62,7 +72,9 @@ const createCamion = async (payload = {}) => {
     capaciteKg: Number(capaciteKg),
     ...(etat !== undefined ? { etat: String(etat).trim().toLowerCase() } : {}),
     ...(kilometrage !== undefined ? { kilometrage: Number(kilometrage) } : {}),
-    ...(informationsTechniques ? { informationsTechniques } : {}),
+    ...(informationsTechniques
+      ? { informationsTechniques: sanitizeInformationsTechniques(informationsTechniques) }
+      : {}),
   });
 };
 
@@ -81,11 +93,12 @@ const updateCamion = async (camionId, payload = {}) => {
   if (payload.etat !== undefined) camion.etat = String(payload.etat).trim().toLowerCase();
   if (payload.kilometrage !== undefined) camion.kilometrage = Number(payload.kilometrage);
   if (payload.informationsTechniques !== undefined) {
+    const cleanInfo = sanitizeInformationsTechniques(payload.informationsTechniques);
     camion.informationsTechniques = {
       ...(camion.informationsTechniques?.toObject
         ? camion.informationsTechniques.toObject()
         : camion.informationsTechniques || {}),
-      ...payload.informationsTechniques,
+      ...cleanInfo,
     };
   }
 

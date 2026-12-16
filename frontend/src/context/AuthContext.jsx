@@ -67,6 +67,15 @@ export const AuthProvider = ({ children }) => {
     return registerCitizen(payload);
   };
 
+  const updateCurrentUser = useCallback((updatedUser, newToken = null) => {
+    if (updatedUser) setUser(updatedUser);
+    if (newToken) {
+      const wasInLocal = Boolean(localStorage.getItem('gcd_jwt_token'));
+      setStoredToken(newToken, wasInLocal);
+      setToken(newToken);
+    }
+  }, []);
+
   return (
     <AuthContext.Provider
       value={{
@@ -77,6 +86,7 @@ export const AuthProvider = ({ children }) => {
         login,
         register,
         logout,
+        updateCurrentUser,
       }}
     >
       {children}

@@ -8,6 +8,7 @@ const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 const formatUserResponse = (userDoc) => {
   const roleObj = userDoc.roleId && typeof userDoc.roleId === 'object' ? userDoc.roleId : null;
+  const hasAvatar = Boolean(userDoc.avatar?.filename);
   return {
     id: userDoc._id,
     nom: userDoc.nom,
@@ -18,6 +19,8 @@ const formatUserResponse = (userDoc) => {
     role: roleObj ? roleObj.code : undefined,
     roleNom: roleObj ? roleObj.nom : undefined,
     statut: userDoc.statut,
+    hasAvatar,
+    avatarUpdatedAt: hasAvatar ? userDoc.avatar.updatedAt || userDoc.updatedAt : null,
     createdAt: userDoc.createdAt,
   };
 };

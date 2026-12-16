@@ -1,17 +1,22 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import {
   AlertTriangle,
   CheckCircle2,
+  Clock,
   Edit3,
   ExternalLink,
+  Eye,
   Plus,
   Search,
   Trash2,
+  X,
 } from 'lucide-react';
 import { ROLES, useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { getPointsCollecte } from '../services/pointCollecteService';
 import { createBac, deleteBac, getBacs, updateBac } from '../services/bacService';
+import { getReleves } from '../services/releveService';
 import { extractLatLng, getOpenStreetMapUrl } from '../utils/geo';
 import StatCard from '../components/StatCard';
 import EmptyState from '../components/EmptyState';
@@ -67,7 +72,44 @@ export default function BacsPage() {
   const [typeFilter, setTypeFilter] = useState('');
   const [etatFilter, setEtatFilter] = useState('');
   const [disponibleFilter, setDisponibleFilter] = useState('');
+  const [fillFilter, setFillFilter] = useState('');
   const [page, setPage] = useState(1);
+
+  const [selectedBac, setSelectedBac] = useState(null);
+  const [bacHistory, setBacHistory] = useState([]);
+  const [loadingHistory, setLoadingHistory] = useState(false);
+
+  const canViewHistory = [ROLES.AGENT_COLLECTE, ROLES.SUPERVISEUR, ROLES.ADMINISTRATEUR].includes(
+    user?.role
+  );
+
+  const openBacDetail = async (bac) => {
+    setSelectedBac(bac);
+    if (!canViewHistory) {
+      setBacHistory([]);
+      return;
+    }
+    setLoadingHistory(true);
+    try {
+      const res = await getReleves({ bacId: bac._id, limit: 8 });
+      setBacHistory(res.data?.releves || []);
+    } catch {
+      setBacHistory([]);
+    } finally {
+      setLoadingHistory(false);
+    }
+  };
+
+  const displayedBacs = useMemo(() => {
+    if (!fillFilter) return bacs;
+    return bacs.filter((b) => {
+      const n = Number(b.niveauRemplissage || 0);
+      if (fillFilter === 'low') return n < 60;
+      if (fillFilter === 'medium') return n >= 60 && n < 80;
+      if (fillFilter === 'high') return n >= 80;
+      return true;
+    });
+  }, [bacs, fillFilter]);
 
   const [form, setForm] = useState(INITIAL_FORM);
   const [editingId, setEditingId] = useState(null);
@@ -500,16 +542,14 @@ export default function BacsPage() {
                   </select>
                   <select
                     className="form-select form-select-sm"
-                    value={disponibleFilter}
-                    onChange={(e) => {
-                      setDisponibleFilter(e.target.value);
-                      setPage(1);
-                    }}
-                    aria-label="Filtrer par disponibilité"
+                    value={fillFilter}
+                    onChange={(e) => setFillFilter(e.target.value)}
+                    aria-label="Filtrer par taux de remplissage"
                   >
-                    <option value="">Dispo</option>
-                    <option value="true">Oui</option>
-                    <option value="false">Non</option>
+                    <option value="">Niveau</option>
+                    <option value="low">0–59%</option>
+                    <option value="medium">60–79%</option>
+                    <option value="high">≥ 80%</option>
                   </select>
                 </div>
               </div>
@@ -520,7 +560,7 @@ export default function BacsPage() {
                 <div className="spinner-border text-success spinner-border-sm me-2" />
                 <span className="text-muted small">Chargement des bacs...</span>
               </div>
-            ) : bacs.length === 0 ? (
+            ) : displayedBacs.length === 0 ? (
               <EmptyState
                 icon={Trash2}
                 title="Aucun bac trouvé"
@@ -535,11 +575,11 @@ export default function BacsPage() {
                       <th>Point de collecte</th>
                       <th>Capacité / Niveau</th>
                       <th>État & Dispo</th>
-                      {canManage && <th className="text-end">Actions</th>}
+                      <th className="text-end">Actions</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {bacs.map((bac) => {
+                    {displayedBacs.map((bac) => {
                       const typeInfo = TYPE_MAP[bac.type] || { label: bac.type, cls: 'bg-light text-dark' };
                       const etatInfo = ETAT_MAP[bac.etat] || ETAT_MAP.operationnel;
                       const pt = bac.pointCollecteId;
@@ -619,28 +659,38 @@ export default function BacsPage() {
                               </span>
                             </div>
                           </td>
-                          {canManage && (
-                            <td className="text-end">
-                              <div className="btn-group btn-group-sm">
-                                <button
-                                  type="button"
-                                  className="btn btn-outline-primary d-inline-flex align-items-center"
-                                  onClick={() => handleEdit(bac)}
-                                  title="Modifier"
-                                >
-                                  <Edit3 size={14} />
-                                </button>
-                                <button
-                                  type="button"
-                                  className="btn btn-outline-danger d-inline-flex align-items-center"
-                                  onClick={() => setBacToDelete(bac)}
-                                  title="Supprimer"
-                                >
-                                  <Trash2 size={14} />
-                                </button>
-                              </div>
-                            </td>
-                          )}
+                          <td className="text-end">
+                            <div className="btn-group btn-group-sm">
+                              <button
+                                type="button"
+                                className="btn btn-outline-success d-inline-flex align-items-center"
+                                onClick={() => openBacDetail(bac)}
+                                title="Fiche détail et historique"
+                              >
+                                <Eye size={14} />
+                              </button>
+                              {canManage && (
+                                <>
+                                  <button
+                                    type="button"
+                                    className="btn btn-outline-primary d-inline-flex align-items-center"
+                                    onClick={() => handleEdit(bac)}
+                                    title="Modifier"
+                                  >
+                                    <Edit3 size={14} />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="btn btn-outline-danger d-inline-flex align-items-center"
+                                    onClick={() => setBacToDelete(bac)}
+                                    title="Supprimer"
+                                  >
+                                    <Trash2 size={14} />
+                                  </button>
+                                </>
+                              )}
+                            </div>
+                          </td>
                         </tr>
                       );
                     })}
@@ -656,6 +706,88 @@ export default function BacsPage() {
               onPageChange={setPage}
             />
           </div>
+
+          {selectedBac && (
+            <div className="eco-card p-4 mt-4">
+              <div className="d-flex justify-content-between align-items-start gap-2 mb-3">
+                <div>
+                  <div className="text-muted small">Fiche détail du bac</div>
+                  <h3 className="h6 fw-bold mb-0">{selectedBac.code}</h3>
+                  <div className="text-muted small">
+                    {selectedBac.pointCollecteId?.nom} • {selectedBac.pointCollecteId?.adresse}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  className="btn btn-link text-muted p-1"
+                  onClick={() => setSelectedBac(null)}
+                  aria-label="Fermer la fiche"
+                >
+                  <X size={18} />
+                </button>
+              </div>
+
+              <div className="row g-2 mb-3 small">
+                <div className="col-4">
+                  <div className="p-2 rounded bg-light border">
+                    <div className="text-muted" style={{ fontSize: '0.7rem' }}>Type</div>
+                    <div className="fw-semibold">{TYPE_MAP[selectedBac.type]?.label || selectedBac.type}</div>
+                  </div>
+                </div>
+                <div className="col-4">
+                  <div className="p-2 rounded bg-light border">
+                    <div className="text-muted" style={{ fontSize: '0.7rem' }}>Capacité</div>
+                    <div className="fw-semibold">{selectedBac.capaciteLitres} L</div>
+                  </div>
+                </div>
+                <div className="col-4">
+                  <div className="p-2 rounded bg-light border">
+                    <div className="text-muted" style={{ fontSize: '0.7rem' }}>Remplissage</div>
+                    <div className="fw-bold">{selectedBac.niveauRemplissage}%</div>
+                  </div>
+                </div>
+              </div>
+
+              {canViewHistory && (
+                <div>
+                  <div className="small fw-bold mb-2 d-flex align-items-center gap-1">
+                    <Clock size={14} className="text-success" />
+                    Historique récent des relevés
+                  </div>
+                  {loadingHistory ? (
+                    <div className="small text-muted">Chargement des relevés...</div>
+                  ) : bacHistory.length === 0 ? (
+                    <div className="small text-muted">Aucun relevé historique enregistré pour ce bac.</div>
+                  ) : (
+                    <div className="d-flex flex-column gap-1">
+                      {bacHistory.map((h) => (
+                        <div key={h._id} className="d-flex justify-content-between align-items-center small py-1 border-bottom">
+                          <span className="text-muted">
+                            {new Date(h.dateReleve).toLocaleString('fr-FR', {
+                              day: '2-digit',
+                              month: '2-digit',
+                              hour: '2-digit',
+                              minute: '2-digit',
+                            })}{' '}
+                            ({h.source})
+                          </span>
+                          <span className="fw-bold">{h.niveau}%</span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {canManage && (
+                <div className="mt-3 pt-2 border-top">
+                  <Link to="/tournees/nouvelle" className="btn btn-eco btn-sm">
+                    Planifier une collecte
+                  </Link>
+                </div>
+              )}
+            </div>
+          )}
         </div>
       </div>
 

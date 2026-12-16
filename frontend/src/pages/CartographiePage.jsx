@@ -1,20 +1,18 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  AlertTriangle,
   Crosshair,
-  Layers,
+  List,
   MapPin,
-  MapPinned,
   RefreshCw,
   Search,
-  Trash2,
+  SlidersHorizontal,
+  X,
 } from 'lucide-react';
 import { getZones } from '../services/zoneService';
 import { getPointsCollecte } from '../services/pointCollecteService';
 import { getBacs } from '../services/bacService';
 import { extractLatLng, getPointMarkerTone } from '../utils/geo';
 import EcoMap from '../components/EcoMap';
-import StatCard from '../components/StatCard';
 import EmptyState from '../components/EmptyState';
 
 const TYPE_OPTIONS = [
@@ -22,21 +20,6 @@ const TYPE_OPTIONS = [
   { value: 'recyclable', label: 'Recyclable' },
   { value: 'verre', label: 'Verre' },
   { value: 'organique', label: 'Organique' },
-];
-
-const ETAT_OPTIONS = [
-  { value: 'operationnel', label: 'Bac opérationnel' },
-  { value: 'maintenance', label: 'Maintenance' },
-  { value: 'endommage', label: 'Bac endommagé' },
-  { value: 'hors_service', label: 'Bac hors service' },
-  { value: 'inactif', label: 'Point inactif' },
-];
-
-const LEGEND_ITEMS = [
-  { color: '#10b981', label: 'Opérationnel (< 60%)' },
-  { color: '#f59e0b', label: 'Attention (60–79% ou maintenance)' },
-  { color: '#dc2626', label: 'Critique (≥ 80%, endommagé ou indispo)' },
-  { color: '#64748b', label: 'Sans bac associé' },
 ];
 
 export default function CartographiePage() {
@@ -47,10 +30,9 @@ export default function CartographiePage() {
   const [error, setError] = useState('');
 
   const [zoneFilter, setZoneFilter] = useState('');
-  const [pointFilter, setPointFilter] = useState('');
   const [typeFilter, setTypeFilter] = useState('');
-  const [etatFilter, setEtatFilter] = useState('');
   const [geoSearch, setGeoSearch] = useState('');
+  const [listDrawerOpen, setListDrawerOpen] = useState(false);
 
   const [focusedPointId, setFocusedPointId] = useState(null);
   const [fitTrigger, setFitTrigger] = useState(0);
@@ -81,10 +63,9 @@ export default function CartographiePage() {
   const filteredBacs = useMemo(() => {
     return bacs.filter((bac) => {
       if (typeFilter && bac.type !== typeFilter) return false;
-      if (etatFilter && etatFilter !== 'inactif' && bac.etat !== etatFilter) return false;
       return true;
     });
-  }, [bacs, typeFilter, etatFilter]);
+  }, [bacs, typeFilter]);
 
   const bacsByPoint = useMemo(() => {
     const grouped = {};
@@ -99,196 +80,126 @@ export default function CartographiePage() {
 
   const filteredPoints = useMemo(() => {
     const q = geoSearch.trim().toLowerCase();
-
     return points.filter((pt) => {
       if (!extractLatLng(pt.localisation)) return false;
-
       const ptZoneId = pt.zoneId?._id || pt.zoneId;
       if (zoneFilter && ptZoneId !== zoneFilter) return false;
-      if (pointFilter && pt._id !== pointFilter) return false;
 
       const ptBacs = bacsByPoint[pt._id] || [];
-
       if (typeFilter && ptBacs.length === 0) return false;
 
-      if (etatFilter) {
-        if (etatFilter === 'inactif') {
-          if (pt.statut !== 'inactif') return false;
-        } else if (etatFilter === 'maintenance') {
-          const hasMaintBac = ptBacs.length > 0;
-          if (pt.statut !== 'maintenance' && !hasMaintBac) return false;
-        } else if (ptBacs.length === 0) {
-          return false;
-        }
-      }
-
       if (q) {
-        const matchesPoint =
+        const matches =
           pt.code?.toLowerCase().includes(q) ||
           pt.nom?.toLowerCase().includes(q) ||
           pt.adresse?.toLowerCase().includes(q) ||
-          pt.zoneId?.nom?.toLowerCase().includes(q) ||
-          pt.zoneId?.code?.toLowerCase().includes(q);
-        const matchesBac = ptBacs.some((b) => b.code?.toLowerCase().includes(q));
-        if (!matchesPoint && !matchesBac) return false;
+          pt.zoneId?.nom?.toLowerCase().includes(q);
+        if (!matches) return false;
       }
-
       return true;
     });
-  }, [points, bacsByPoint, zoneFilter, pointFilter, typeFilter, etatFilter, geoSearch]);
+  }, [points, bacsByPoint, zoneFilter, typeFilter, geoSearch]);
 
   const filteredZones = useMemo(() => {
     if (!zoneFilter) return zones;
     return zones.filter((z) => z._id === zoneFilter);
   }, [zones, zoneFilter]);
 
-  const stats = useMemo(() => {
-    let totalDisplayedBacs = 0;
-    let criticalPoints = 0;
-
-    filteredPoints.forEach((pt) => {
-      const ptBacs = bacsByPoint[pt._id] || [];
-      totalDisplayedBacs += ptBacs.length;
-      const tone = getPointMarkerTone(pt, ptBacs);
-      if (tone.key === 'critique') criticalPoints += 1;
-    });
-
-    return {
-      zonesCount: filteredZones.length,
-      pointsCount: filteredPoints.length,
-      bacsCount: totalDisplayedBacs,
-      criticalPoints,
-    };
-  }, [filteredZones, filteredPoints, bacsByPoint]);
-
   const resetFilters = () => {
     setZoneFilter('');
-    setPointFilter('');
     setTypeFilter('');
-    setEtatFilter('');
     setGeoSearch('');
     setFocusedPointId(null);
     setFitTrigger((n) => n + 1);
   };
 
-  const handleSelectZoneCard = (zId) => {
-    setZoneFilter((prev) => (prev === zId ? '' : zId));
-    setPointFilter('');
-    setFocusedPointId(null);
-  };
+  if (error) {
+    return (
+      <div className="eco-card p-5 text-center">
+        <div className="text-danger fw-semibold mb-2">{error}</div>
+        <button type="button" className="btn btn-eco btn-sm" onClick={loadGisData}>
+          Réessayer
+        </button>
+      </div>
+    );
+  }
+
+  if (loading) {
+    return (
+      <div className="eco-card p-5 text-center">
+        <div className="spinner-border text-success spinner-border-sm me-2" />
+        <span className="text-muted small">Chargement de la carte interactive...</span>
+      </div>
+    );
+  }
 
   return (
-    <div className="d-flex flex-column gap-4">
-      <div className="row g-3">
-        <div className="col-sm-6 col-xl-3">
-          <StatCard
-            title="Zones municipales"
-            value={stats.zonesCount}
-            subtitle="Secteurs couverts"
-            icon={Layers}
-            tone="forest"
+    <div className="eco-map-wrapper">
+      {/* Carte plein cadre */}
+      {filteredPoints.length === 0 ? (
+        <div className="h-100 d-flex align-items-center justify-content-center bg-white">
+          <EmptyState
+            icon={MapPin}
+            title="Aucun point dans cette vue"
+            description="Modifiez vos filtres pour afficher les points de collecte."
+            action={
+              <button type="button" className="btn btn-eco-outline btn-sm" onClick={resetFilters}>
+                Réinitialiser
+              </button>
+            }
           />
         </div>
-        <div className="col-sm-6 col-xl-3">
-          <StatCard
-            title="Points géolocalisés"
-            value={stats.pointsCount}
-            subtitle="Marqueurs GeoJSON actifs"
-            icon={MapPinned}
-            tone="success"
-          />
-        </div>
-        <div className="col-sm-6 col-xl-3">
-          <StatCard
-            title="Bacs affichés"
-            value={stats.bacsCount}
-            subtitle="Conteneurs sur les points"
-            icon={Trash2}
-            tone="info"
-          />
-        </div>
-        <div className="col-sm-6 col-xl-3">
-          <StatCard
-            title="Points critiques"
-            value={stats.criticalPoints}
-            subtitle="Remplissage ≥ 80% ou incident"
-            icon={AlertTriangle}
-            tone="warning"
-          />
-        </div>
-      </div>
+      ) : (
+        <EcoMap
+          zones={filteredZones}
+          points={filteredPoints}
+          bacsByPoint={bacsByPoint}
+          focusedPointId={focusedPointId}
+          fitTrigger={fitTrigger}
+        />
+      )}
 
-      <div className="eco-card p-3">
-        <div className="row g-2 align-items-center">
-          <div className="col-lg-3">
-            <div className="input-group input-group-sm">
-              <span className="input-group-text bg-light border-end-0 text-muted">
-                <Search size={15} />
-              </span>
-              <input
-                type="search"
-                className="form-control border-start-0"
-                placeholder="Recherche géo : point, adresse, zone, bac..."
-                value={geoSearch}
-                onChange={(e) => {
-                  setGeoSearch(e.target.value);
-                  setFocusedPointId(null);
-                }}
-              />
+      {/* Barre de filtres flottante en haut (style maquette) */}
+      <div className="eco-map-float-top d-flex flex-wrap justify-content-between align-items-start gap-2">
+        <div className="eco-map-float-card p-2 px-3 d-flex flex-wrap align-items-center gap-2">
+          <SlidersHorizontal size={16} className="text-muted d-none d-sm-inline" />
+
+          <div>
+            <div className="text-muted" style={{ fontSize: '0.66rem', lineHeight: 1 }}>
+              Zone
             </div>
-          </div>
-
-          <div className="col-6 col-lg-2">
             <select
-              className="form-select form-select-sm"
+              className="form-select form-select-sm border-0 bg-light mt-1"
+              style={{ minWidth: 150 }}
               value={zoneFilter}
               onChange={(e) => {
                 setZoneFilter(e.target.value);
-                setPointFilter('');
                 setFocusedPointId(null);
               }}
-              aria-label="Filtrer par zone"
             >
               <option value="">Toutes les zones</option>
               {zones.map((z) => (
                 <option key={z._id} value={z._id}>
-                  {z.code} — {z.nom}
+                  {z.nom}
                 </option>
               ))}
             </select>
           </div>
 
-          <div className="col-6 col-lg-2">
+          <div>
+            <div className="text-muted" style={{ fontSize: '0.66rem', lineHeight: 1 }}>
+              Type de déchet
+            </div>
             <select
-              className="form-select form-select-sm"
-              value={pointFilter}
-              onChange={(e) => {
-                const val = e.target.value;
-                setPointFilter(val);
-                setFocusedPointId(val || null);
-              }}
-              aria-label="Filtrer par point de collecte"
-            >
-              <option value="">Tous les points</option>
-              {points.map((pt) => (
-                <option key={pt._id} value={pt._id}>
-                  {pt.code} — {pt.nom}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div className="col-6 col-lg-2">
-            <select
-              className="form-select form-select-sm"
+              className="form-select form-select-sm border-0 bg-light mt-1"
+              style={{ minWidth: 145 }}
               value={typeFilter}
               onChange={(e) => {
                 setTypeFilter(e.target.value);
                 setFocusedPointId(null);
               }}
-              aria-label="Filtrer par type de déchet"
             >
-              <option value="">Tous types de bacs</option>
+              <option value="">Tous les déchets</option>
               {TYPE_OPTIONS.map((t) => (
                 <option key={t.value} value={t.value}>
                   {t.label}
@@ -297,197 +208,141 @@ export default function CartographiePage() {
             </select>
           </div>
 
-          <div className="col-6 col-lg-2">
-            <select
-              className="form-select form-select-sm"
-              value={etatFilter}
-              onChange={(e) => {
-                setEtatFilter(e.target.value);
-                setFocusedPointId(null);
-              }}
-              aria-label="Filtrer par état"
-            >
-              <option value="">Tous états</option>
-              {ETAT_OPTIONS.map((et) => (
-                <option key={et.value} value={et.value}>
-                  {et.label}
-                </option>
-              ))}
-            </select>
+          <div className="d-none d-md-block">
+            <div className="text-muted" style={{ fontSize: '0.66rem', lineHeight: 1 }}>
+              Recherche
+            </div>
+            <div className="input-group input-group-sm mt-1" style={{ width: 175 }}>
+              <span className="input-group-text border-0 bg-light text-muted">
+                <Search size={13} />
+              </span>
+              <input
+                type="search"
+                className="form-control border-0 bg-light"
+                placeholder="Point, rue..."
+                value={geoSearch}
+                onChange={(e) => setGeoSearch(e.target.value)}
+              />
+            </div>
           </div>
 
-          <div className="col-lg-1 d-flex gap-1 justify-content-lg-end">
-            <button
-              type="button"
-              className="btn btn-outline-secondary btn-sm flex-grow-1 flex-lg-grow-0"
-              onClick={resetFilters}
-              title="Réinitialiser les filtres et recentrer"
-            >
-              <Crosshair size={15} />
-            </button>
-            <button
-              type="button"
-              className="btn btn-outline-success btn-sm flex-grow-1 flex-lg-grow-0"
-              onClick={loadGisData}
-              disabled={loading}
-              title="Actualiser les données"
-            >
-              <RefreshCw size={15} />
-            </button>
+          <div className="ps-2 border-start lh-sm">
+            <div className="fw-bold text-dark" style={{ fontSize: '0.95rem' }}>
+              {filteredPoints.length} point{filteredPoints.length > 1 ? 's' : ''}
+            </div>
+            <div className="text-muted" style={{ fontSize: '0.7rem' }}>
+              dans cette vue
+            </div>
+          </div>
+        </div>
+
+        <div className="eco-map-float-card p-1 d-flex align-items-center gap-1">
+          <button
+            type="button"
+            className={`btn btn-sm d-inline-flex align-items-center gap-1 ${
+              listDrawerOpen ? 'btn-eco' : 'btn-light'
+            }`}
+            onClick={() => setListDrawerOpen((prev) => !prev)}
+          >
+            <List size={15} />
+            <span className="d-none d-sm-inline">Vue liste</span>
+          </button>
+          <button
+            type="button"
+            className="btn btn-light btn-sm"
+            onClick={resetFilters}
+            title="Recentrer la carte"
+          >
+            <Crosshair size={15} />
+          </button>
+          <button
+            type="button"
+            className="btn btn-light btn-sm"
+            onClick={loadGisData}
+            title="Actualiser"
+          >
+            <RefreshCw size={15} />
+          </button>
+        </div>
+      </div>
+
+      {/* Légende flottante en bas à gauche (style maquette) */}
+      <div className="eco-map-float-card eco-map-legend p-3">
+        <div className="fw-bold small text-dark">Taux de remplissage</div>
+        <div className="text-muted mb-2" style={{ fontSize: '0.7rem' }}>
+          Niveau du bac le plus rempli du point
+        </div>
+        <div className="d-flex flex-wrap gap-3 small">
+          <div>
+            <div className="d-flex align-items-center gap-1 fw-semibold">
+              <span className="rounded-circle d-inline-block" style={{ width: 9, height: 9, backgroundColor: '#16a34a' }} />
+              Faible
+            </div>
+            <div className="text-muted" style={{ fontSize: '0.68rem' }}>0–59 %</div>
+          </div>
+          <div>
+            <div className="d-flex align-items-center gap-1 fw-semibold">
+              <span className="rounded-circle d-inline-block" style={{ width: 9, height: 9, backgroundColor: '#d97706' }} />
+              Modéré
+            </div>
+            <div className="text-muted" style={{ fontSize: '0.68rem' }}>60–79 %</div>
+          </div>
+          <div>
+            <div className="d-flex align-items-center gap-1 fw-semibold">
+              <span className="rounded-circle d-inline-block" style={{ width: 9, height: 9, backgroundColor: '#dc2626' }} />
+              Élevé
+            </div>
+            <div className="text-muted" style={{ fontSize: '0.68rem' }}>80–100 %</div>
           </div>
         </div>
       </div>
 
-      {error ? (
-        <div className="eco-card p-4 text-center">
-          <div className="text-danger fw-semibold mb-2">{error}</div>
-          <button type="button" className="btn btn-eco btn-sm" onClick={loadGisData}>
-            Réessayer
-          </button>
-        </div>
-      ) : loading ? (
-        <div className="eco-card p-5 text-center">
-          <div className="spinner-border text-success spinner-border-sm me-2" />
-          <span className="text-muted small">
-            Chargement de la carte interactive et des données MongoDB...
-          </span>
-        </div>
-      ) : (
-        <div className="row g-4">
-          <div className="col-lg-8">
-            <div className="eco-card p-3">
-              {filteredPoints.length === 0 ? (
-                <EmptyState
-                  icon={MapPin}
-                  title="Aucun point géolocalisé à afficher"
-                  description="Aucun point de collecte ne correspond aux filtres sélectionnés."
-                  action={
-                    <button
-                      type="button"
-                      className="btn btn-eco-outline btn-sm"
-                      onClick={resetFilters}
-                    >
-                      Réinitialiser les filtres
-                    </button>
-                  }
-                />
-              ) : (
-                <EcoMap
-                  zones={filteredZones}
-                  points={filteredPoints}
-                  bacsByPoint={bacsByPoint}
-                  focusedPointId={focusedPointId}
-                  fitTrigger={fitTrigger}
-                />
-              )}
-
-              <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 mt-3 pt-2 border-top small">
-                <div className="d-flex flex-wrap align-items-center gap-3">
-                  <span className="fw-semibold text-muted">Légende :</span>
-                  {LEGEND_ITEMS.map((item) => (
-                    <span key={item.label} className="d-inline-flex align-items-center gap-1">
-                      <span
-                        className="rounded-circle d-inline-block"
-                        style={{ width: 10, height: 10, backgroundColor: item.color }}
-                      />
-                      <span className="text-muted">{item.label}</span>
-                    </span>
-                  ))}
-                </div>
-                <span className="text-muted" style={{ fontSize: '0.75rem' }}>
-                  OpenStreetMap • Cliquez sur un marqueur pour voir les bacs
-                </span>
-              </div>
-            </div>
+      {/* Tiroir flottant Vue Liste */}
+      {listDrawerOpen && (
+        <div className="eco-map-float-card eco-map-drawer p-3">
+          <div className="d-flex justify-content-between align-items-center mb-2 pb-2 border-bottom">
+            <span className="fw-bold small">Points de collecte ({filteredPoints.length})</span>
+            <button
+              type="button"
+              className="btn btn-link text-muted p-0"
+              onClick={() => setListDrawerOpen(false)}
+              aria-label="Fermer la liste"
+            >
+              <X size={16} />
+            </button>
           </div>
-
-          <div className="col-lg-4 d-flex flex-column gap-3">
-            <div className="eco-card p-3">
-              <h2 className="h6 fw-bold mb-2">Zones municipales ({zones.length})</h2>
-              {zones.length === 0 ? (
-                <p className="text-muted small mb-0">Aucune zone enregistrée.</p>
-              ) : (
-                <div className="d-flex flex-column gap-2">
-                  {zones.map((z) => {
-                    const zonePoints = points.filter(
-                      (p) => (p.zoneId?._id || p.zoneId) === z._id
-                    );
-                    const selected = zoneFilter === z._id;
-                    return (
-                      <button
-                        key={z._id}
-                        type="button"
-                        onClick={() => handleSelectZoneCard(z._id)}
-                        className={`text-start btn btn-sm p-2 rounded-3 border ${
-                          selected ? 'border-success bg-success bg-opacity-10' : 'bg-light'
-                        }`}
-                      >
-                        <div className="d-flex justify-content-between align-items-center">
-                          <span className="fw-bold text-dark">
-                            {z.code} — {z.nom}
-                          </span>
-                          <span
-                            className={`badge rounded-pill ${
-                              z.actif
-                                ? 'bg-success bg-opacity-10 text-success'
-                                : 'bg-secondary bg-opacity-10 text-secondary'
-                            }`}
-                          >
-                            {z.actif ? 'Active' : 'Inactive'}
-                          </span>
-                        </div>
-                        <div className="text-muted mt-1" style={{ fontSize: '0.74rem' }}>
-                          {zonePoints.length} point{zonePoints.length > 1 ? 's' : ''} de collecte
-                          {!z.perimetre?.coordinates?.length && ' • Périmètre polygone non défini'}
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-
-            <div className="eco-card p-3 flex-grow-1">
-              <h2 className="h6 fw-bold mb-2">
-                Points filtrés ({filteredPoints.length})
-              </h2>
-              {filteredPoints.length === 0 ? (
-                <p className="text-muted small mb-0">Aucun point pour ces critères.</p>
-              ) : (
-                <div className="d-flex flex-column gap-2" style={{ maxHeight: 300, overflowY: 'auto' }}>
-                  {filteredPoints.map((pt) => {
-                    const ptBacs = bacsByPoint[pt._id] || [];
-                    const tone = getPointMarkerTone(pt, ptBacs);
-                    const active = focusedPointId === pt._id;
-                    return (
-                      <button
-                        key={pt._id}
-                        type="button"
-                        onClick={() => setFocusedPointId(pt._id)}
-                        className={`text-start btn btn-sm p-2 rounded-3 border ${
-                          active ? 'border-success bg-success bg-opacity-10' : 'bg-white'
-                        }`}
-                      >
-                        <div className="d-flex justify-content-between align-items-center gap-2">
-                          <span className="fw-semibold text-dark text-truncate">
-                            {pt.code} — {pt.nom}
-                          </span>
-                          <span
-                            className="badge rounded-pill"
-                            style={{ backgroundColor: tone.bgSoft, color: tone.color }}
-                          >
-                            {ptBacs.length} bac{ptBacs.length > 1 ? 's' : ''}
-                          </span>
-                        </div>
-                        <div className="text-muted text-truncate" style={{ fontSize: '0.74rem' }}>
-                          {pt.adresse}
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
+          <div className="d-flex flex-column gap-2">
+            {filteredPoints.map((pt) => {
+              const ptBacs = bacsByPoint[pt._id] || [];
+              const tone = getPointMarkerTone(pt, ptBacs);
+              const maxFill =
+                ptBacs.length > 0
+                  ? Math.max(...ptBacs.map((b) => Number(b.niveauRemplissage || 0)))
+                  : null;
+              return (
+                <button
+                  key={pt._id}
+                  type="button"
+                  onClick={() => setFocusedPointId(pt._id)}
+                  className={`text-start btn btn-sm p-2 rounded-3 border ${
+                    focusedPointId === pt._id ? 'border-success bg-success bg-opacity-10' : 'bg-white'
+                  }`}
+                >
+                  <div className="d-flex justify-content-between align-items-center gap-2">
+                    <span className="fw-semibold text-dark text-truncate">{pt.nom}</span>
+                    <span
+                      className="badge rounded-pill"
+                      style={{ backgroundColor: tone.bgSoft, color: tone.color }}
+                    >
+                      {maxFill !== null ? `${maxFill}%` : '—'}
+                    </span>
+                  </div>
+                  <div className="text-muted text-truncate" style={{ fontSize: '0.72rem' }}>
+                    {pt.adresse} • {ptBacs.length} bac(s)
+                  </div>
+                </button>
+              );
+            })}
           </div>
         </div>
       )}

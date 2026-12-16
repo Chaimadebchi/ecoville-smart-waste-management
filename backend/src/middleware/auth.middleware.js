@@ -31,14 +31,20 @@ const authenticate = async (req, res, next) => {
       return next(new AppError('Compte inactif ou suspendu.', 403));
     }
 
+    const hasAvatar = Boolean(user.avatar?.filename);
     req.user = {
       id: user._id.toString(),
       nom: user.nom,
       prenom: user.prenom,
       email: user.email,
+      telephone: user.telephone || '',
+      adresse: user.adresse || '',
+      statut: user.statut,
       role: user.roleId?.code,
       roleNom: user.roleId?.nom,
       permissions: user.roleId?.permissions || [],
+      hasAvatar,
+      avatarUpdatedAt: hasAvatar ? user.avatar.updatedAt || user.updatedAt : null,
     };
 
     return next();

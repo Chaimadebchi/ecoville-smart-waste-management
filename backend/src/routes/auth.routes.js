@@ -18,7 +18,19 @@ const loginLimiter = rateLimit({
   },
 });
 
-router.post('/register', authController.register);
+const registerLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 20,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    success: false,
+    status: 'fail',
+    message: "Trop de tentatives d'inscription. Veuillez réessayer dans 15 minutes.",
+  },
+});
+
+router.post('/register', registerLimiter, authController.register);
 router.post('/login', loginLimiter, authController.login);
 router.get('/me', authenticate, authController.getMe);
 

@@ -8,6 +8,7 @@ import Header from '../components/Header';
 export default function MainLayout({ children }) {
   const { isAuthenticated } = useAuth();
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
 
   if (!isAuthenticated) {
     return (
@@ -17,9 +18,9 @@ export default function MainLayout({ children }) {
             <Link to="/" className="d-flex align-items-center gap-2 text-decoration-none text-dark">
               <div
                 className="rounded-3 d-flex align-items-center justify-content-center"
-                style={{ width: 36, height: 36, backgroundColor: '#14532d' }}
+                style={{ width: 36, height: 36, backgroundColor: '#16a34a' }}
               >
-                <Leaf size={18} color="#10b981" />
+                <Leaf size={18} color="#ffffff" />
               </div>
               <div>
                 <div className="fw-bold lh-1">EcoVille</div>
@@ -43,7 +44,7 @@ export default function MainLayout({ children }) {
         <main className="container py-4 flex-grow-1">{children}</main>
 
         <footer className="bg-white border-top py-3 text-center text-muted small">
-          EcoVille – Smart Urban Waste Management • Projet S22
+          © 2026 EcoVille – Smart Urban Waste Management
         </footer>
       </div>
     );
@@ -51,13 +52,18 @@ export default function MainLayout({ children }) {
 
   return (
     <div className="eco-shell">
-      <Sidebar open={sidebarOpen} onClose={() => setSidebarOpen(false)} />
-      <div className="eco-main">
+      <Sidebar
+        open={sidebarOpen}
+        collapsed={sidebarCollapsed}
+        onClose={() => setSidebarOpen(false)}
+        onToggleCollapse={() => setSidebarCollapsed((prev) => !prev)}
+      />
+      <div className={`eco-main ${sidebarCollapsed ? 'collapsed' : ''}`}>
         <Header onOpenSidebar={() => setSidebarOpen(true)} />
         <main className="p-3 p-md-4 flex-grow-1 eco-fade-in">{children}</main>
         <footer className="px-4 py-3 border-top bg-white text-muted small d-flex justify-content-between flex-wrap gap-2">
           <span>EcoVille – Smart Urban Waste Management</span>
-          <span>Plateforme Municipale • Projet S22</span>
+          <span>Plateforme Municipale • © 2026</span>
         </footer>
       </div>
     </div>

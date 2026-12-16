@@ -2,6 +2,7 @@ const mongoose = require('mongoose');
 const env = require('./config/env');
 const connectDB = require('./config/db');
 const seedRoles = require('./config/seedRoles');
+const seedAlertParams = require('./config/seedAlertParams');
 const app = require('./app');
 
 let server;
@@ -10,6 +11,7 @@ const startServer = async () => {
   try {
     await connectDB();
     await seedRoles();
+    await seedAlertParams();
     server = app.listen(env.port, () => {
       console.log(`Serveur backend démarré en mode ${env.nodeEnv} sur http://localhost:${env.port}`);
     });

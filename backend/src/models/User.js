@@ -74,6 +74,16 @@ const userSchema = new mongoose.Schema(
         default: true,
       },
     },
+    avatar: {
+      filename: { type: String, trim: true, default: '' },
+      originalName: { type: String, trim: true, default: '' },
+      mimeType: { type: String, default: '' },
+      size: { type: Number, default: 0 },
+      updatedAt: { type: Date },
+    },
+    passwordChangedAt: {
+      type: Date,
+    },
   },
   {
     timestamps: true,

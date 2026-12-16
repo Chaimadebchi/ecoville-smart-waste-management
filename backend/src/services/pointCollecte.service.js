@@ -188,6 +188,18 @@ const deletePointCollecte = async (pointId) => {
     }
   }
 
+  if (mongoose.models.Tournee) {
+    const hasTournees = await mongoose.models.Tournee.exists({
+      'etapes.pointCollecteId': point._id,
+    });
+    if (hasTournees) {
+      throw new AppError(
+        'Impossible de supprimer ce point de collecte car il est référencé dans des étapes de tournée. Passez son statut à inactif.',
+        409
+      );
+    }
+  }
+
   await PointCollecte.deleteOne({ _id: point._id });
 };
 
